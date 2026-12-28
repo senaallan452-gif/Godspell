@@ -1,0 +1,190 @@
+name: Build GODSPELL 26.3
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.0'
+
+      - name: Create Fabric project
+        run: |
+          mkdir -p src/main/java/godspell
+          mkdir -p src/main/resources
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  maven {
+                      url = 'https://maven.fabricmc.net/'
+                  }
+                  gradlePluginPortal()
+                  mavenCentral()
+              }
+          }
+
+          rootProject.name = 'GodSpell'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'net.fabricmc.fabric-loom' version '1.17-SNAPSHOT'
+          }
+
+          group = 'godspell'
+          version = '1.0.0'
+
+          repositories {
+              mavenCentral()
+              maven {
+                  url = 'https://maven.fabricmc.net/'
+              }
+          }
+
+          dependencies {
+              minecraft "com.mojang:minecraft:26.3"
+              implementation "net.fabricmc:fabric-loader:0.19.5"
+              implementation "net.fabricmc.fabric-api:fabric-api:0.166.2+26.3"
+          }
+
+          java {
+              toolchain {
+                  languageVersion = JavaLanguageVersion.of(25)
+              }
+          }
+
+          tasks.withType(JavaCompile).configureEach {
+              options.release = 25
+              options.encoding = 'UTF-8'
+          }
+
+          jar {
+              archiveFileName = 'GODSPELL-26.3.jar'
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G
+          org.gradle.parallel=true
+          EOF
+
+          cat > src/main/resources/fabric.mod.json <<'EOF'
+          {
+            "schemaVersion": 1,
+            "id": "godspell",
+            "version": "1.0.0",
+            "name": "GODSPELL: Absolute Dominion",
+            "description": "Ten forbidden spells. Unlimited power.",
+            "authors": ["GodSpell"],
+            "environment": "*",
+            "entrypoints": {
+              "main": ["godspell.GodSpell"]
+            },
+            "depends": {
+              "fabricloader": ">=0.19.5",
+              "minecraft": "26.3",
+              "java": ">=25",
+              "fabric-api": "*"
+            }
+          }
+          EOF
+
+          cat > src/main/java/godspell/GodSpell.java <<'EOF'
+          package godspell;
+
+          import net.fabricmc.api.ModInitializer;
+          import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+          import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+
+          import net.minecraft.server.level.ServerLevel;
+          import net.minecraft.server.level.ServerPlayer;
+          import net.minecraft.world.entity.Mob;
+          import net.minecraft.world.entity.MobCategory;
+          import net.minecraft.world.effect.MobEffects;
+          import net.minecraft.world.effect.MobEffectInstance;
+          import net.minecraft.world.item.Item;
+          import net.minecraft.world.item.Items;
+          import net.minecraft.world.phys.Vec3;
+          import net.minecraft.network.chat.Component;
+          import net.minecraft.core.particles.ParticleTypes;
+
+          import java.util.*;
+
+          public class GodSpell implements ModInitializer {
+
+              private static final Map<UUID, Power> powers =
+                  new HashMap<>();
+
+              private static final Item[] ITEMS = {
+                  Items.ECHO_SHARD,
+                  Items.FIRE_CHARGE,
+                  Items.CLOCK,
+                  Items.BLAZE_ROD,
+                  Items.GHAST_TEAR,
+                  Items.TOTEM_OF_UNDYING,
+                  Items.ENDER_PEARL,
+                  Items.WITHER_SKELETON_SKULL,
+                  Items.DRAGON_BREATH,
+                  Items.NETHER_STAR
+              };
+
+              private static final String[] NAMES = {
+                  "ABSOLUTE SINGULARITY",
+                  "SUPERNOVA",
+                  "ABSOLUTE ZERO",
+                  "DIVINE JUDGMENT",
+                  "SOUL HARVEST",
+                  "GOD ASCENSION",
+                  "DIMENSIONAL LAUNCH",
+                  "DEATH SENTENCE",
+                  "EVENT HORIZON",
+                  "REALITY OVERRIDE"
+              };
+
+              private static final int[] COOL = {
+                  60, 80, 120, 40, 40,
+                  200, 20, 60, 240, 600
+              };
+
+              private static class Power {
+                  boolean crouching;
+                  int god;
+                  int horizon;
+                  int gravity;
+                  int[] cooldown = new int[10];
+              }
+
+              @Override
+              public void onInitialize() {
+
+                  ServerTickEvents.END_LEVEL_TICK.register(level -> {
+                      for (ServerPlayer player : level.players()) {
+                          tick(level, player);
+                      }
+                  });
+
+                  ServerLifecycleEvents.SERVER_STOPPED.register(
+                      server -> powers.clear()
+                  );
+
+                  System.out.println(
+                      "[GODSPELL] Reality is now optional."
+                  );
+              }
+
+              private static void tick(
+                  ServerLevel level, ServerPlayer p
